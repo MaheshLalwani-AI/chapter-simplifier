@@ -24,7 +24,7 @@ class ChapterSimplifierState(TypedDict):
     glossary: Optional[List[dict]]
 
     # Original textbook questions
-    ncert_questions: Optional[List[str]]
+    ncert_questions: Optional[List[dict]]
 
     # AI-generated questions
     generated_questions: Optional[List[dict]]

@@ -50,6 +50,7 @@ class LLMClient:
 
             return cached_response["response"]
 
+        
         response = self.client.chat.completions.create(
             model=self.model,
             temperature=temperature,
@@ -60,7 +61,8 @@ class LLMClient:
                 }
             ],
         )
-
+        print("\nRAW MODEL RESPONSE:\n")
+        print(response)
         content = (
             response.choices[0]
             .message.content

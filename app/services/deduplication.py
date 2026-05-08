@@ -2,21 +2,35 @@ def deduplicate_list(
     items: list,
 ) -> list:
     """
-    Remove duplicates while preserving order.
+    Deduplicate while preserving order.
     """
 
     seen = set()
 
-    deduplicated = []
+    result = []
 
     for item in items:
 
-        marker = str(item).strip().lower()
+        if isinstance(item, dict):
+
+            marker = (
+                item.get("term", "")
+                .strip()
+                .lower()
+            )
+
+        else:
+
+            marker = (
+                str(item)
+                .strip()
+                .lower()
+            )
 
         if marker not in seen:
 
             seen.add(marker)
 
-            deduplicated.append(item)
+            result.append(item)
 
-    return deduplicated
+    return result

@@ -1,4 +1,6 @@
-from app.models.chapter import Section
+from app.models.chapter import (
+    Section,
+)
 
 
 def render_section(
@@ -7,6 +9,34 @@ def render_section(
     """
     Render a textbook section into markdown.
     """
+
+    section.heading = (
+        section.heading or ""
+    )
+
+    section.content = (
+        section.content or ""
+    )
+
+    section.check_your_progress = (
+        section.check_your_progress
+        or []
+    )
+
+    section.do_you_know = (
+        section.do_you_know
+        or []
+    )
+
+    section.summary = (
+        section.summary
+        or []
+    )
+
+    section.activities = (
+        section.activities
+        or []
+    )
 
     lines = []
 

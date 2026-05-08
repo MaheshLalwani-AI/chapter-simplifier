@@ -1,37 +1,48 @@
 from pathlib import Path
 
-from app.graphs.state import ChapterSimplifierState
 from app.services.section_renderer import (
     render_section,
 )
 
+
 def export_to_markdown(
-    state: ChapterSimplifierState,
     output_path: str,
+    state: dict,
 ):
     """
-    Export workflow results to markdown.
+    Export processed chapter to markdown.
     """
-
-    lines = []
 
     chapter = state.get("chapter")
 
-    if not chapter:
-        lines.append(
-            "# Export Failed\n"
+    if chapter is None:
+
+        print(
+            "\nERROR: No chapter data available."
         )
 
-        lines.append(
-            "No chapter data available."
-        )
-
-        Path(output_path).write_text(
-            "\n".join(lines),
-            encoding="utf-8",
+        print(
+            "Workflow likely failed earlier."
         )
 
         return
+
+    glossary = (
+        state.get("glossary")
+        or []
+    )
+
+    ncert_questions = (
+        state.get("ncert_questions")
+        or []
+    )
+
+    generated_questions = (
+        state.get("generated_questions")
+        or []
+    )
+
+    lines = []
 
     # Title
     lines.append(
@@ -59,11 +70,11 @@ def export_to_markdown(
             lines.append(
                 f"- {objective}"
             )
-    
-    # Simplified Content
+
+    # Main Content
     lines.append(
-    "## Simplified Chapter\n"
-)
+        "\n## Simplified Chapter\n"
+    )
 
     for section in chapter.sections:
 
@@ -74,47 +85,35 @@ def export_to_markdown(
         lines.append(
             rendered_section
         )
-    # Visual Suggestions
-    lines.append(
-        "\n## Visual Suggestions\n"
-    )
-
-    visuals = (
-        state.get(
-            "visual_suggestions"
-        )
-        or []
-    )
-
-    if visuals:
-        for visual in visuals:
-            lines.append(
-                f"- {visual}"
-            )
-    else:
-        lines.append(
-            "No visual suggestions generated."
-        )
 
     # Glossary
     lines.append(
         "\n## Glossary\n"
     )
 
-    glossary = (
-        state.get("glossary")
-        or []
-    )
-
     if glossary:
+
         for item in glossary:
-            lines.append(
-                f"- **{item['term']}**: "
-                f"{item['definition']}"
+
+            term = item.get(
+                "term",
+                "Unknown Term",
             )
+
+            definition = item.get(
+                "definition",
+                "No definition available.",
+            )
+
+            lines.append(
+                f"- **{term}**: "
+                f"{definition}"
+            )
+
     else:
+
         lines.append(
-            "No glossary generated."
+            "No glossary available."
         )
 
     # NCERT Questions
@@ -122,90 +121,80 @@ def export_to_markdown(
         "\n## NCERT Questions\n"
     )
 
-    ncert_questions = (
-        state.get(
-            "ncert_questions"
-        )
-        or []
-    )
-
     if ncert_questions:
-        for index, question in enumerate(
+
+        for index, item in enumerate(
             ncert_questions,
             start=1,
         ):
+
             lines.append(
-                f"{index}. {question}"
+                f"{index}. "
+                f"{item['question']}"
             )
+
+            lines.append(
+                f"   Answer: "
+                f"{item['answer']}"
+            )
+
     else:
+
         lines.append(
-            "No NCERT questions extracted."
+            "No NCERT questions available."
         )
 
-    # Generated Questions
+    # Additional Practice Questions
     lines.append(
         "\n## Additional Practice Questions\n"
     )
 
-    generated_questions = (
-        state.get(
-            "generated_questions"
-        )
-        or []
-    )
-
     if generated_questions:
-        for question in generated_questions:
+
+        for question in (
+            generated_questions
+        ):
+
             lines.append(
-                f"- ({question['type']}) "
-                f"{question['question']}"
+                f"\n### "
+                f"{question['type'].replace('_', ' ').title()}"
             )
+
+            lines.append(
+                question["question"]
+            )
+
+            if question.get("options"):
+
+                for option in (
+                    question["options"]
+                ):
+                    lines.append(
+                        f"- {option}"
+                    )
+
+            lines.append(
+                f"Answer: "
+                f"{question['answer']}"
+            )
+
     else:
+
         lines.append(
             "No generated questions available."
         )
 
-    # QA Report
-    lines.append(
-        "\n## QA Report\n"
+    # Write markdown file
+    output_file = Path(
+        output_path
     )
 
-    qa_report = (
-        state.get(
-            "qa_report"
-        )
-        or {}
-    )
-
-    if qa_report:
-        for key, value in qa_report.items():
-            lines.append(
-                f"- **{key}**: {value}"
-            )
-    else:
-        lines.append(
-            "No QA report available."
-        )
-
-    # Errors
-    errors = (
-        state.get("errors")
-        or []
-    )
-
-    if errors:
-        lines.append(
-            "\n## Workflow Errors\n"
-        )
-
-        for error in errors:
-            lines.append(
-                f"- {error}"
-            )
-
-    markdown_content = "\n".join(lines)
-
-    Path(output_path).write_text(
-        markdown_content,
+    output_file.write_text(
+        "\n".join(lines),
         encoding="utf-8",
+    )
+
+    print(
+        f"\nMarkdown exported to:"
+        f"\n{output_file}"
     )

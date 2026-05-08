@@ -1,6 +1,12 @@
-from app.graphs.state import ChapterSimplifierState
-from app.models.chapter import VisualPlaceholder
-from app.services.llm_client import LLMClient
+from app.graphs.state import (
+    ChapterSimplifierState,
+)
+from app.services.llm_client import (
+    LLMClient,
+)
+from app.services.retry_handler import (
+    retry_operation,
+)
 
 
 llm = LLMClient()
@@ -10,87 +16,80 @@ def visual_planner_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Plans and injects inline educational visuals.
+    Generates concise inline visual placeholders.
     """
 
     chapter = state["chapter"]
-
-    updated_sections = []
-
-    visual_summaries = []
 
     try:
         for section in chapter.sections:
 
             prompt = f"""
-You are an educational visual designer.
+You are an educational visual planner.
 
-Identify 1 or 2 places where a visual
-would significantly improve understanding.
+Generate ONLY ONE concise visual placeholder.
 
-Return concise visual placeholder descriptions.
+IMPORTANT:
+- keep output very short
+- maximum 5 lines
+- no long explanations
+- no educational essays
+- no markdown
+- no bullet overload
 
-Section:
+FORMAT:
+
+TYPE: <diagram/flowchart/table/timeline>
+
+TITLE: <short title>
+
+SHOW:
+- item 1
+- item 2
+- item 3
+
+Text:
 {section.content}
 """
 
-            response = llm.generate(
-                prompt=prompt,
-                temperature=0.2,
+            def generation_operation():
+
+                return llm.generate(
+                    prompt=prompt,
+                    temperature=0.2,
+                )
+
+            visual = retry_operation(
+                generation_operation,
+                retries=3,
+                delay=2,
             )
-
-            placeholder = VisualPlaceholder(
-                title=f"{section.heading} Visual",
-                visual_type="diagram",
-                description=response,
-            )
-
-            section.visuals.append(
-                placeholder
-            )
-
-            # Inject inline placeholder
-            inline_placeholder = f"""
-
-[VISUAL_PLACEHOLDER]
-TYPE: {placeholder.visual_type}
-
-DESCRIPTION:
-{placeholder.description}
-[/VISUAL_PLACEHOLDER]
-
-"""
 
             section.content += (
-                inline_placeholder
+                "\n\n[VISUAL]\n"
+                f"{visual.strip()}\n"
+                "[/VISUAL]"
             )
-
-            visual_summaries.append(
-                f"{section.heading}: "
-                f"{placeholder.description}"
-            )
-
-            updated_sections.append(
-                section
-            )
-
-        chapter.sections = updated_sections
 
         state["chapter"] = chapter
 
-        state["visual_suggestions"] = (
-            visual_summaries
-        )
-
         state["current_step"] = (
-            "visual_planning_completed"
+            "visual_generation_completed"
         )
 
     except Exception as error:
-        state["errors"] = [str(error)]
+
+        state["errors"] = (
+            state.get("errors", [])
+            or []
+        )
+
+        state["errors"].append(
+            f"Visual generation failed: {error}"
+        )
 
         state["current_step"] = (
-            "visual_planning_failed"
+            "visual_generation_failed"
         )
 
     return state

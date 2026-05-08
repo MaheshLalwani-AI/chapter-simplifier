@@ -2,14 +2,14 @@ from app.graphs.state import ChapterSimplifierState
 from app.models.glossary_output import (
     GlossaryOutput,
 )
-from app.services.chunking import chunk_text
+from app.services.deduplication import (
+    deduplicate_list,
+)
 from app.services.llm_client import LLMClient
 from app.services.retry_handler import (
     retry_operation,
 )
-from app.services.deduplication import (
-    deduplicate_list,
-)
+
 
 llm = LLMClient()
 
@@ -18,7 +18,7 @@ def glossary_generator_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Generates student-friendly glossary terms.
+    Generates concise educational glossary.
     """
 
     chapter = state["chapter"]
@@ -28,43 +28,49 @@ def glossary_generator_node(
     try:
         for section in chapter.sections:
 
-            chunks = chunk_text(
-                section.content
-            )
+            prompt = f"""
+Extract ONLY 3 to 5 difficult,
+domain-specific educational terms.
 
-            for chunk in chunks:
+DO NOT include:
+- simple everyday words
+- obvious Grade 6 vocabulary
+- basic words like:
+  rule, people, citizen, society
 
-                prompt = f"""
-Extract important educational terms.
+Only include terms that genuinely
+need explanation.
 
-For each term:
-- give a simple definition
-- suitable for Class 6 students
+Keep definitions concise.
 
-Text:
-{chunk}
+Section:
+{section.content}
 """
 
-                def generation_operation():
+            def generation_operation():
 
-                    return llm.generate_structured(
-                        prompt=prompt,
-                        response_model=GlossaryOutput,
-                    )
-
-                result = retry_operation(
-                    generation_operation,
-                    retries=3,
-                    delay=2,
+                return llm.generate_structured(
+                    prompt=prompt,
+                    response_model=GlossaryOutput,
                 )
 
-                glossary_items.extend(
-                    [
-                        item.model_dump()
-                        for item in result.items
-                    ]
-                )
-        glossary_items = deduplicate_list(glossary_items)
+            result = retry_operation(
+                generation_operation,
+                retries=3,
+                delay=2,
+            )
+
+            glossary_items.extend(
+                [
+                    item.model_dump()
+                    for item in result.items
+                ]
+            )
+
+        glossary_items = deduplicate_list(
+            glossary_items
+        )
+
         state["glossary"] = glossary_items
 
         state["current_step"] = (

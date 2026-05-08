@@ -1,21 +1,22 @@
 import re
 
-from app.graphs.state import ChapterSimplifierState
+from app.graphs.state import (
+    ChapterSimplifierState,
+)
 
 
 def ncert_question_extractor_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Extracts original NCERT textbook questions.
+    Extracts original NCERT questions.
     """
 
     raw_text = state["raw_text"]
 
     try:
-        questions = []
+        extracted_questions = []
 
-        # Find question section
         match = re.search(
             r"Questions, activities and projects(.*)",
             raw_text,
@@ -23,27 +24,42 @@ def ncert_question_extractor_node(
         )
 
         if match:
+
             question_block = match.group(1)
 
-            extracted_questions = re.findall(
+            questions = re.findall(
                 r"\d+\.\s+(.*?)(?=\n\d+\.|\Z)",
                 question_block,
                 flags=re.DOTALL,
             )
 
-            questions = [
-                q.strip()
-                for q in extracted_questions
-            ]
+            for question in questions:
 
-        state["ncert_questions"] = questions
+                extracted_questions.append(
+                    {
+                        "question": question.strip(),
+                        "answer": "",
+                    }
+                )
+
+        state["ncert_questions"] = (
+            extracted_questions
+        )
 
         state["current_step"] = (
             "ncert_question_extraction_completed"
         )
 
     except Exception as error:
-        state["errors"] = [str(error)]
+
+        state["errors"] = (
+            state.get("errors", [])
+            or []
+        )
+
+        state["errors"].append(
+            f"NCERT extraction failed: {error}"
+        )
 
         state["current_step"] = (
             "ncert_question_extraction_failed"

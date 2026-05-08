@@ -39,6 +39,9 @@ from app.agents.visual_planner import (
 )
 from app.graphs.state import ChapterSimplifierState
 
+from app.agents.ncert_answer_generator import (
+    ncert_answer_generator_node,
+)
 
 def build_chapter_graph():
     """
@@ -105,14 +108,19 @@ def build_chapter_graph():
     )
 
     builder.add_node(
+    "ncert_answer_generator",
+    ncert_answer_generator_node,
+    )
+    
+    builder.add_node(
         "question_generator",
         question_generator_node,
     )
 
-    builder.add_node(
-        "qa_validator",
-        qa_validator_node,
-    )
+    # builder.add_node(
+    #     "qa_validator",
+    #     qa_validator_node,
+    # )
 
     builder.add_edge(
         START,
@@ -170,17 +178,24 @@ def build_chapter_graph():
     )
 
     builder.add_edge(
-        "ncert_question_extractor",
+    "ncert_question_extractor",
+    "ncert_answer_generator",
+)
+
+    builder.add_edge(
+        "ncert_answer_generator",
         "question_generator",
     )
 
-    builder.add_edge(
-        "question_generator",
-        "qa_validator",
-    )
+    # builder.add_edge(
+    #     "question_generator",
+    #     "qa_validator",
+    # )
+
+    
 
     builder.add_edge(
-        "qa_validator",
+        "question_generator",
         END,
     )
 

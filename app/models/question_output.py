@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,11 @@ class QuestionItem(BaseModel):
     question: str = Field(
         ...,
         description="Question text",
+    )
+
+    options: Optional[List[str]] = Field(
+        default=None,
+        description="MCQ options if applicable",
     )
 
     answer: str = Field(

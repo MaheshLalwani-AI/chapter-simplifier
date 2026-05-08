@@ -1,9 +1,15 @@
 from app.graphs.state import (
     ChapterSimplifierState,
 )
+
+from app.models.visual_output import (
+    VisualOutput,
+)
+
 from app.services.llm_client import (
     LLMClient,
 )
+
 from app.services.retry_handler import (
     retry_operation,
 )
@@ -16,60 +22,83 @@ def visual_planner_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Generates concise inline visual placeholders.
+    Generates inline educational visuals.
     """
 
     chapter = state["chapter"]
 
     try:
-        for section in chapter.sections:
+        for section in (
+            chapter.sections
+        ):
 
             prompt = f"""
 You are an educational visual planner.
 
-Generate ONLY ONE concise visual placeholder.
+Generate ONE inline visual placeholder.
 
 IMPORTANT:
-- keep output very short
-- maximum 5 lines
-- no long explanations
-- no educational essays
-- no markdown
-- no bullet overload
+- choose an important concept
+- select exact anchor text
+- visual must help understanding
+- concise output only
 
-FORMAT:
+Allowed visual types:
+- flowchart
+- comparison diagram
+- hierarchy diagram
+- process diagram
+- timeline
+- table
 
-TYPE: <diagram/flowchart/table/timeline>
-
-TITLE: <short title>
-
-SHOW:
-- item 1
-- item 2
-- item 3
-
-Text:
+Section:
 {section.content}
 """
 
             def generation_operation():
 
-                return llm.generate(
+                return llm.generate_structured(
                     prompt=prompt,
-                    temperature=0.2,
+                    response_model=VisualOutput,
                 )
 
-            visual = retry_operation(
+            result = retry_operation(
                 generation_operation,
-                retries=3,
-                delay=2,
+                retries=2,
+                delay=1,
             )
 
-            section.content += (
-                "\n\n[VISUAL]\n"
-                f"{visual.strip()}\n"
-                "[/VISUAL]"
+            visual_block = (
+                "\n\n"
+                "[VISUAL]\n"
+                f"TYPE: {result.visual_type}\n"
+                f"TITLE: {result.title}\n"
+                "SHOW:\n"
             )
+
+            for item in result.items:
+
+                visual_block += (
+                    f"- {item}\n"
+                )
+
+            visual_block += (
+                "[/VISUAL]\n"
+            )
+
+            anchor = (
+                result.anchor_text.strip()
+            )
+
+            if anchor in section.content:
+
+                section.content = (
+                    section.content.replace(
+                        anchor,
+                        anchor + visual_block,
+                        1,
+                    )
+                )
 
         state["chapter"] = chapter
 

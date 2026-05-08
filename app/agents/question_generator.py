@@ -1,15 +1,22 @@
 from app.graphs.state import (
     ChapterSimplifierState,
 )
+
 from app.models.question_output import (
-    QuestionOutput,
+    FillBlankQuestion,
+    MCQQuestion,
+    ShortAnswerQuestion,
+    TrueFalseQuestion,
 )
+
 from app.services.deduplication import (
     deduplicate_list,
 )
+
 from app.services.llm_client import (
     LLMClient,
 )
+
 from app.services.retry_handler import (
     retry_operation,
 )
@@ -18,11 +25,33 @@ from app.services.retry_handler import (
 llm = LLMClient()
 
 
+def generate_structured_question(
+    prompt: str,
+    schema,
+):
+    """
+    Generate structured question.
+    """
+
+    def generation_operation():
+
+        return llm.generate_structured(
+            prompt=prompt,
+            response_model=schema,
+        )
+
+    return retry_operation(
+        generation_operation,
+        retries=2,
+        delay=1,
+    ).model_dump()
+
+
 def question_generator_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Generates structured NEP/NCF-style assessments.
+    Generates reliable assessment diversity.
     """
 
     chapter = state["chapter"]
@@ -30,57 +59,90 @@ def question_generator_node(
     generated_questions = []
 
     try:
-        for section in chapter.sections:
+        for section in (
+            chapter.sections
+        ):
 
-            prompt = f"""
-You are an educational assessment expert.
+            content = section.content
 
-Generate:
-- 3 MCQ
-- 5 true/false
-- 5 fill-in-the-blank
-- 5 short-answer question
-
-Suitable for Class 6 students.
+            # MCQ
+            mcq_prompt = f"""
+Generate THREE MCQ for Class 6 students.
 
 IMPORTANT:
-- follow NEP 2020 / NCF 2023 style
-- focus on understanding
-- avoid repetition
-- keep questions concise
-- keep answer options short
+- exactly 4 options
+- concise
+- educational
 
-For MCQs:
-- provide exactly 4 options
-
-Question Types:
-- mcq
-- true_false
-- fill_blank
-- short_answer
-
-Section:
-{section.content}
+Text:
+{content}
 """
 
-            def generation_operation():
-
-                return llm.generate_structured(
-                    prompt=prompt,
-                    response_model=QuestionOutput,
+            generated_questions.append(
+                generate_structured_question(
+                    mcq_prompt,
+                    MCQQuestion,
                 )
-
-            result = retry_operation(
-                generation_operation,
-                retries=3,
-                delay=2,
             )
 
-            generated_questions.extend(
-                [
-                    item.model_dump()
-                    for item in result.items
-                ]
+            # TRUE FALSE
+            tf_prompt = f"""
+Generate THREE true/false question
+for Class 6 students.
+
+IMPORTANT:
+- answer must be:
+True or False
+
+Text:
+{content}
+"""
+
+            generated_questions.append(
+                generate_structured_question(
+                    tf_prompt,
+                    TrueFalseQuestion,
+                )
+            )
+
+            # FILL BLANK
+            fill_prompt = f"""
+Generate THREE fill-in-the-blank question
+for Class 6 students.
+
+IMPORTANT:
+- only one blank
+- concise
+
+Text:
+{content}
+"""
+
+            generated_questions.append(
+                generate_structured_question(
+                    fill_prompt,
+                    FillBlankQuestion,
+                )
+            )
+
+            # SHORT ANSWER
+            short_prompt = f"""
+Generate THREE short-answer question
+for Class 6 students.
+
+IMPORTANT:
+- concise
+- educational
+
+Text:
+{content}
+"""
+
+            generated_questions.append(
+                generate_structured_question(
+                    short_prompt,
+                    ShortAnswerQuestion,
+                )
             )
 
         generated_questions = (

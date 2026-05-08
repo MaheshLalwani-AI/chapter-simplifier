@@ -1,31 +1,52 @@
-from typing import List, Optional
+from typing import List
+from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    Field,
+)
 
 
-class QuestionItem(BaseModel):
-    type: str = Field(
-        ...,
-        description="Question type",
+class MCQQuestion(
+    BaseModel
+):
+    type: str = "mcq"
+
+    question: str
+
+    options: List[str] = Field(
+        min_length=4,
+        max_length=4,
     )
 
-    question: str = Field(
-        ...,
-        description="Question text",
-    )
-
-    options: Optional[List[str]] = Field(
-        default=None,
-        description="MCQ options if applicable",
-    )
-
-    answer: str = Field(
-        ...,
-        description="Correct answer",
-    )
+    answer: str
 
 
-class QuestionOutput(BaseModel):
-    items: List[QuestionItem] = Field(
-        default_factory=list,
-    )
+class TrueFalseQuestion(
+    BaseModel
+):
+    type: str = "true_false"
+
+    question: str
+
+    answer: str
+
+
+class FillBlankQuestion(
+    BaseModel
+):
+    type: str = "fill_blank"
+
+    question: str
+
+    answer: str
+
+
+class ShortAnswerQuestion(
+    BaseModel
+):
+    type: str = "short_answer"
+
+    question: str
+
+    answer: str

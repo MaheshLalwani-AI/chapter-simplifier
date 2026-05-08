@@ -58,16 +58,26 @@ DO NOT:
 - mention page numbers
 - mention textbook figure numbers
 - mention textbook layouts
+- reference missing visuals
 - say:
   "look at Fig."
   "see page"
   "refer above"
   "see table below"
+  "observe the picture"
+  "look at the image"
+  "see the illustration"
+  "look at the picture"
+  "observe the image"
 
+
+Visual placeholders will be inserted automatically.
 INSTEAD:
 - naturally introduce visuals
 - prepare content for inline visual placeholders
 - preserve observation-based learning
+- do not reference visuals directly
+- let the visual placeholder speak for itself
 
 GOOD STYLE:
 - small paragraphs

@@ -1,0 +1,70 @@
+from app.graphs.state import ChapterSimplifierState
+from app.models.chapter import Chapter, Section
+from app.models.structure_output import (
+    StructureAnalyzerOutput,
+)
+from app.services.llm_client import LLMClient
+
+
+llm = LLMClient()
+
+
+def structure_analyzer_node(
+    state: ChapterSimplifierState,
+) -> ChapterSimplifierState:
+    """
+    AI-powered chapter structure analyzer.
+    """
+
+    raw_text = state["raw_text"]
+
+    prompt = f"""
+Analyze the following school chapter text.
+
+Extract:
+- chapter title
+- subject
+- grade
+- sections
+
+Chapter Text:
+----------------
+{raw_text}
+"""
+
+    try:
+        structured_output = llm.generate_structured(
+            prompt=prompt,
+            response_model=StructureAnalyzerOutput,
+        )
+
+        sections = [
+            Section(
+                heading=section.heading,
+                content=section.content,
+                concepts=[],
+            )
+            for section in structured_output.sections
+        ]
+
+        chapter = Chapter(
+            title=structured_output.title,
+            subject=structured_output.subject,
+            grade=structured_output.grade,
+            sections=sections,
+        )
+
+        state["chapter"] = chapter
+
+        state["current_step"] = (
+            "structure_analysis_completed"
+        )
+
+    except Exception as error:
+        state["errors"] = [str(error)]
+
+        state["current_step"] = (
+            "structure_analysis_failed"
+        )
+
+    return state

@@ -61,8 +61,10 @@ class LLMClient:
                 }
             ],
         )
-        print("\nRAW MODEL RESPONSE:\n")
-        print(response)
+        if os.getenv("DEBUG_LLM_RESPONSE") == "1":
+            print("\nRAW MODEL RESPONSE:\n")
+            print(response)
+
         content = (
             response.choices[0]
             .message.content

@@ -59,6 +59,8 @@ DO NOT:
 - mention textbook figure numbers
 - mention textbook layouts
 - reference missing visuals
+- add prefaces like "Here is the text rewritten"
+- add markdown horizontal rules
 - say:
   "look at Fig."
   "see page"
@@ -115,6 +117,13 @@ Text:
             )
 
         state["chapter"] = chapter
+
+        state["simplified_content"] = (
+            "\n\n".join(
+                section.content
+                for section in chapter.sections
+            )
+        )
 
         state["current_step"] = (
             "simplification_completed"

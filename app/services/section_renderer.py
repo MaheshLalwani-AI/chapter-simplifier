@@ -1,10 +1,342 @@
+import re
+
 from app.models.chapter import (
     Section,
 )
 
 
+VISUAL_BLOCK_RE = re.compile(
+    r"\[VISUAL\]\s*"
+    r"TYPE:\s*(?P<visual_type>[^\n]+)\n"
+    r"TITLE:\s*(?P<title>[^\n]+)\n"
+    r"SHOW:\s*\n"
+    r"(?P<items>.*?)"
+    r"\[/VISUAL\]",
+    re.IGNORECASE | re.DOTALL,
+)
+
+HEADING_RE = re.compile(
+    r"^(#{1,6})\s+(.*)$",
+    re.MULTILINE,
+)
+
+PLAIN_VISUAL_PLACEHOLDER_RE = re.compile(
+    r"^\s*\[Visual placeholder:\s*(?P<title>.*?)\]\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+MODEL_PREAMBLE_RE = re.compile(
+    r"^\s*Here is (the )?(text|simplified version).*?\.\s*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_text(
+    value,
+    fallback: str = "",
+) -> str:
+    text = (
+        str(value).strip()
+        if value is not None
+        else ""
+    )
+
+    return (
+        text
+        or fallback
+    )
+
+
+def _heading_prefix(
+    level: int,
+) -> str:
+    bounded_level = min(
+        max(level, 1),
+        6,
+    )
+
+    return "#" * bounded_level
+
+
+def _normalize_content_headings(
+    content: str,
+    minimum_level: int,
+) -> str:
+    def replace_heading(
+        match,
+    ):
+        heading_text = match.group(2).strip()
+
+        if not heading_text:
+            return match.group(0)
+
+        return (
+            f"{_heading_prefix(minimum_level)} "
+            f"{heading_text}"
+        )
+
+    return HEADING_RE.sub(
+        replace_heading,
+        content,
+    )
+
+
+def _parse_visual_items(
+    raw_items: str,
+) -> list[str]:
+    items = []
+
+    for line in raw_items.splitlines():
+        item = line.strip()
+
+        if not item:
+            continue
+
+        if item.startswith("-"):
+            item = item[1:].strip()
+
+        if item:
+            items.append(item)
+
+    return items
+
+
+def _render_visual_placeholder(
+    title: str,
+    visual_type: str,
+    items: list[str] | None = None,
+    description: str | None = None,
+) -> str:
+    title = _clean_text(
+        title,
+        "Untitled Visual",
+    )
+
+    visual_type = _clean_text(
+        visual_type,
+        "visual",
+    )
+
+    lines = [
+        (
+            f"> **[Visual Placeholder: "
+            f"{title}]**"
+        ),
+        (
+            f"> Type: "
+            f"{visual_type}"
+        ),
+    ]
+
+    if description:
+        lines.append(
+            f"> {_clean_text(description)}"
+        )
+
+    if items:
+        lines.append(
+            "> Should show:"
+        )
+
+        for item in items:
+            lines.append(
+                f"> - {item}"
+            )
+
+    return "\n".join(lines)
+
+
+def _replace_visual_blocks(
+    content: str,
+) -> str:
+    def replace_visual(
+        match,
+    ):
+        return (
+            "\n\n"
+            + _render_visual_placeholder(
+                title=match.group("title"),
+                visual_type=match.group("visual_type"),
+                items=_parse_visual_items(
+                    match.group("items")
+                ),
+            )
+            + "\n\n"
+        )
+
+    return VISUAL_BLOCK_RE.sub(
+        replace_visual,
+        content,
+    )
+
+
+def _replace_plain_visual_placeholders(
+    content: str,
+) -> str:
+    def replace_visual(
+        match,
+    ):
+        return (
+            "\n\n"
+            + _render_visual_placeholder(
+                title=match.group("title"),
+                visual_type="diagram",
+            )
+            + "\n\n"
+        )
+
+    return PLAIN_VISUAL_PLACEHOLDER_RE.sub(
+        replace_visual,
+        content,
+    )
+
+
+def _remove_model_artifacts(
+    content: str,
+) -> str:
+    cleaned_lines = []
+
+    for line in content.splitlines():
+        stripped_line = line.strip()
+
+        if MODEL_PREAMBLE_RE.match(
+            stripped_line
+        ):
+            continue
+
+        if stripped_line == "---":
+            continue
+
+        cleaned_lines.append(line)
+
+    return "\n".join(
+        cleaned_lines
+    ).strip()
+
+
+def _prepare_section_content(
+    content: str,
+    minimum_heading_level: int,
+) -> str:
+    content = _replace_visual_blocks(
+        content
+    )
+
+    content = _replace_plain_visual_placeholders(
+        content
+    )
+
+    content = _remove_model_artifacts(
+        content
+    )
+
+    return _normalize_content_headings(
+        content,
+        minimum_level=minimum_heading_level,
+    )
+
+
+def _render_section_visuals(
+    section: Section,
+) -> list[str]:
+    rendered_visuals = []
+
+    for visual in section.visuals:
+        rendered_visuals.append(
+            _render_visual_placeholder(
+                title=getattr(
+                    visual,
+                    "title",
+                    "",
+                ),
+                visual_type=getattr(
+                    visual,
+                    "visual_type",
+                    "",
+                ),
+                description=getattr(
+                    visual,
+                    "description",
+                    "",
+                ),
+            )
+        )
+
+    return rendered_visuals
+
+
+def _render_callout(
+    title: str,
+    items: list[str],
+    label: str | None = None,
+    limit: int | None = None,
+) -> str:
+    cleaned_items = [
+        _clean_text(item)
+        for item in items[:limit]
+        if _clean_text(item)
+    ]
+
+    if not cleaned_items:
+        return ""
+
+    lines = [
+        f"> **{title}**",
+    ]
+
+    if label:
+        lines.append(
+            f"> {label}"
+        )
+
+    for item in cleaned_items:
+        lines.append(
+            f"> - {item}"
+        )
+
+    return "\n".join(lines)
+
+
+def _fallback_checkpoint(
+    section: Section,
+) -> str:
+    heading = _clean_text(
+        section.heading,
+        "this idea",
+    )
+
+    heading_lower = heading.lower()
+
+    if "organ" in heading_lower:
+        return (
+            "Why might it be risky if one group controlled "
+            "law-making, law enforcement, and the courts?"
+        )
+
+    if (
+        "level" in heading_lower
+        or "tier" in heading_lower
+    ):
+        return (
+            "Which level of government should solve a problem "
+            "in your neighborhood first, and why?"
+        )
+
+    if "democracy" in heading_lower:
+        return (
+            "Why is voting an important way for people "
+            "to share power?"
+        )
+
+    return (
+        "What might happen in a community if people "
+        "did not follow shared rules?"
+    )
+
+
 def render_section(
     section: Section,
+    heading_level: int = 3,
 ) -> str:
     """
     Render a textbook section into markdown.
@@ -42,68 +374,90 @@ def render_section(
 
     # Heading
     lines.append(
-        f"# {section.heading}\n"
+        (
+            f"{_heading_prefix(heading_level)} "
+            f"{section.heading}\n"
+        )
     )
 
     # Main content
-    lines.append(
-        section.content
+    content = _prepare_section_content(
+        section.content,
+        minimum_heading_level=heading_level + 1,
     )
 
-    # Check Your Progress
-    if section.check_your_progress:
-
+    if content:
         lines.append(
-            "\n## Check Your Progress\n"
+            content
         )
 
-        for question in (
-            section.check_your_progress
-        ):
-            lines.append(
-                f"- {question}"
+    for visual_placeholder in _render_section_visuals(
+        section
+    ):
+        lines.append(
+            f"\n{visual_placeholder}"
+        )
+
+    # Think and Reflect
+    checkpoint_items = (
+        section.check_your_progress
+        or [
+            _fallback_checkpoint(
+                section
             )
+        ]
+    )
+
+    checkpoint = _render_callout(
+        title="Think and Reflect",
+        items=checkpoint_items,
+        limit=1,
+    )
+
+    if checkpoint:
+        lines.append(
+            f"\n{checkpoint}"
+        )
+
+    # Activity
+    activity = _render_callout(
+        title="Try This",
+        items=section.activities,
+        label="[Activity/Project Box Placeholder]",
+        limit=1,
+    )
+
+    if activity:
+        lines.append(
+            f"\n{activity}"
+        )
 
     # Do You Know
-    if section.do_you_know:
+    fact_box = _render_callout(
+        title="Do You Know?",
+        items=section.do_you_know,
+        limit=1,
+    )
 
+    if fact_box:
         lines.append(
-            "\n## Do You Know?\n"
+            f"\n{fact_box}"
         )
-
-        for fact in (
-            section.do_you_know
-        ):
-            lines.append(
-                f"- {fact}"
-            )
-
-    # Summary
-    if section.summary:
-
-        lines.append(
-            "\n## Summary\n"
-        )
-
-        for point in (
-            section.summary
-        ):
-            lines.append(
-                f"- {point}"
-            )
-
-    # Activities
-    if section.activities:
-
-        lines.append(
-            "\n## Activities\n"
-        )
-
-        for activity in (
-            section.activities
-        ):
-            lines.append(
-                f"- {activity}"
-            )
 
     return "\n".join(lines)
+
+
+def render_callout(
+    title: str,
+    items: list[str],
+    label: str | None = None,
+) -> str:
+    """
+    Render a reusable markdown callout for chapter-level sections.
+    """
+
+    return _render_callout(
+        title=title,
+        items=items,
+        label=label,
+    )

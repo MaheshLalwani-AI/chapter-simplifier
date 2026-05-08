@@ -3,10 +3,10 @@ from app.graphs.state import (
 )
 
 from app.models.question_output import (
-    FillBlankQuestion,
-    MCQQuestion,
-    ShortAnswerQuestion,
-    TrueFalseQuestion,
+    FillBlankList,
+    MCQList,
+    ShortAnswerList,
+    TrueFalseList,
 )
 
 from app.services.deduplication import (
@@ -25,125 +25,231 @@ from app.services.retry_handler import (
 llm = LLMClient()
 
 
-def generate_structured_question(
-    prompt: str,
-    schema,
+QUESTION_RESPONSE_MODELS = {
+    "true_false": TrueFalseList,
+    "fill_blank": FillBlankList,
+    "short_answer": ShortAnswerList,
+}
+
+QUESTION_TYPE_INSTRUCTIONS = {
+    "true_false": (
+        "- each answer must be exactly True or False"
+    ),
+    "fill_blank": (
+        "- every question must contain exactly one blank written as ____"
+    ),
+    "short_answer": (
+        "- answers should be one concise sentence"
+    ),
+}
+
+
+def generate_mcqs(
+    content: str,
 ):
     """
-    Generate structured question.
+    Structured MCQ generation.
     """
+
+    prompt = f"""
+Generate 3 MCQs for Class 6 students.
+
+IMPORTANT:
+- exactly 4 options
+- concise
+- educational
+- avoid repeated questions
+
+Text:
+{content}
+"""
 
     def generation_operation():
 
         return llm.generate_structured(
             prompt=prompt,
-            response_model=schema,
+            response_model=MCQList,
         )
 
-    return retry_operation(
+    result = retry_operation(
         generation_operation,
         retries=2,
         delay=1,
-    ).model_dump()
+    )
+
+    questions = []
+
+    for item in result.items:
+
+        question = item.model_dump()
+
+        question["type"] = "mcq"
+
+        questions.append(
+            question
+        )
+
+    return questions
+
+
+def generate_simple_questions(
+    content: str,
+    question_type: str,
+):
+    """
+    Structured generation for:
+    - true_false
+    - fill_blank
+    - short_answer
+    """
+
+    response_model = QUESTION_RESPONSE_MODELS[
+        question_type
+    ]
+
+    type_instruction = QUESTION_TYPE_INSTRUCTIONS[
+        question_type
+    ]
+
+    prompt = f"""
+Generate 3 {question_type} questions
+for Class 6 students.
+
+IMPORTANT:
+- concise
+- educational
+- no explanations
+- avoid repeated questions
+- return valid structured output
+{type_instruction}
+
+Text:
+{content}
+"""
+
+    def generation_operation():
+
+        return llm.generate_structured(
+            prompt=prompt,
+            response_model=response_model,
+        )
+
+    result = retry_operation(
+        generation_operation,
+        retries=2,
+        delay=1,
+    )
+
+    questions = []
+
+    for item in result.items:
+
+        question = item.model_dump()
+
+        question["type"] = question_type
+
+        questions.append(
+            question
+        )
+
+    return questions
 
 
 def question_generator_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Generates reliable assessment diversity.
+    Hybrid assessment generation.
     """
 
     chapter = state["chapter"]
 
     generated_questions = []
 
+    errors = (
+        state.get("errors")
+        or []
+    )
+
     try:
+
         for section in (
             chapter.sections
         ):
 
             content = section.content
 
-            # MCQ
-            mcq_prompt = f"""
-Generate THREE MCQ for Class 6 students.
+            # MCQs
+            try:
 
-IMPORTANT:
-- exactly 4 options
-- concise
-- educational
-
-Text:
-{content}
-"""
-
-            generated_questions.append(
-                generate_structured_question(
-                    mcq_prompt,
-                    MCQQuestion,
+                generated_questions.extend(
+                    generate_mcqs(
+                        content
+                    )
                 )
-            )
 
-            # TRUE FALSE
-            tf_prompt = f"""
-Generate THREE true/false question
-for Class 6 students.
+            except Exception as error:
 
-IMPORTANT:
-- answer must be:
-True or False
-
-Text:
-{content}
-"""
-
-            generated_questions.append(
-                generate_structured_question(
-                    tf_prompt,
-                    TrueFalseQuestion,
+                errors.append(
+                    f"MCQ generation failed: {error}"
                 )
-            )
 
-            # FILL BLANK
-            fill_prompt = f"""
-Generate THREE fill-in-the-blank question
-for Class 6 students.
+            # True / False
+            try:
 
-IMPORTANT:
-- only one blank
-- concise
-
-Text:
-{content}
-"""
-
-            generated_questions.append(
-                generate_structured_question(
-                    fill_prompt,
-                    FillBlankQuestion,
+                generated_questions.extend(
+                    generate_simple_questions(
+                        content,
+                        "true_false",
+                    )
                 )
-            )
 
-            # SHORT ANSWER
-            short_prompt = f"""
-Generate THREE short-answer question
-for Class 6 students.
+            except Exception as error:
 
-IMPORTANT:
-- concise
-- educational
-
-Text:
-{content}
-"""
-
-            generated_questions.append(
-                generate_structured_question(
-                    short_prompt,
-                    ShortAnswerQuestion,
+                errors.append(
+                    (
+                        "True/False generation "
+                        f"failed: {error}"
+                    )
                 )
-            )
+
+            # Fill in the blanks
+            try:
+
+                generated_questions.extend(
+                    generate_simple_questions(
+                        content,
+                        "fill_blank",
+                    )
+                )
+
+            except Exception as error:
+
+                errors.append(
+                    (
+                        "Fill blank generation "
+                        f"failed: {error}"
+                    )
+                )
+
+            # Short Answers
+            try:
+
+                generated_questions.extend(
+                    generate_simple_questions(
+                        content,
+                        "short_answer",
+                    )
+                )
+
+            except Exception as error:
+
+                errors.append(
+                    (
+                        "Short answer generation "
+                        f"failed: {error}"
+                    )
+                )
 
         generated_questions = (
             deduplicate_list(
@@ -151,8 +257,18 @@ Text:
             )
         )
 
+        if not generated_questions:
+
+            raise ValueError(
+                "No questions generated."
+            )
+
         state["generated_questions"] = (
             generated_questions
+        )
+
+        state["errors"] = (
+            errors
         )
 
         state["current_step"] = (
@@ -161,13 +277,12 @@ Text:
 
     except Exception as error:
 
-        state["errors"] = (
-            state.get("errors", [])
-            or []
+        errors.append(
+            f"Question generation failed: {error}"
         )
 
-        state["errors"].append(
-            f"Question generation failed: {error}"
+        state["errors"] = (
+            errors
         )
 
         state["current_step"] = (

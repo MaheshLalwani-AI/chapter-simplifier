@@ -1,8 +1,420 @@
 from pathlib import Path
+import re
 
 from app.services.section_renderer import (
+    render_callout,
     render_section,
 )
+
+
+QUESTION_TYPE_ORDER = [
+    "mcq",
+    "true_false",
+    "fill_blank",
+    "short_answer",
+]
+
+QUESTION_TYPE_LABELS = {
+    "mcq": "Multiple Choice Questions",
+    "true_false": "True or False",
+    "fill_blank": "Fill in the Blanks",
+    "short_answer": "Short Answer Questions",
+}
+
+OPTION_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+ANSWER_PREAMBLE_RE = re.compile(
+    r"^Here is .*answer.*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_text(
+    value,
+    fallback: str = "",
+) -> str:
+    text = (
+        str(value).strip()
+        if value is not None
+        else ""
+    )
+
+    return (
+        text
+        or fallback
+    )
+
+
+def _clean_answer_text(
+    answer,
+) -> str:
+    answer_text = _clean_text(
+        answer,
+        "No answer available.",
+    )
+
+    cleaned_lines = []
+
+    for line in answer_text.splitlines():
+        stripped_line = line.strip()
+
+        if ANSWER_PREAMBLE_RE.match(
+            stripped_line
+        ):
+            continue
+
+        for prefix in (
+            "**Answer:**",
+            "Answer:",
+        ):
+            if stripped_line.startswith(prefix):
+                stripped_line = (
+                    stripped_line[len(prefix):]
+                    .strip()
+                )
+
+                break
+
+        cleaned_lines.append(
+            stripped_line
+            if stripped_line
+            else ""
+        )
+
+    cleaned_answer = "\n".join(
+        cleaned_lines
+    ).strip()
+
+    return (
+        cleaned_answer
+        or "No answer available."
+    )
+
+
+def _append_answer(
+    lines: list[str],
+    answer,
+) -> None:
+    answer_text = _clean_answer_text(
+        answer
+    )
+
+    answer_lines = (
+        answer_text.splitlines()
+        or ["No answer available."]
+    )
+
+    lines.append("")
+    lines.append(
+        f"> **Answer:** {answer_lines[0]}"
+    )
+
+    for line in answer_lines[1:]:
+        if line.strip():
+            lines.append(
+                f"> {line}"
+            )
+        else:
+            lines.append(
+                ">"
+            )
+
+
+def _collect_chapter_takeaways(
+    chapter,
+    max_items: int = 5,
+) -> list[str]:
+    takeaways = []
+    seen = set()
+
+    for section in chapter.sections:
+        for point in section.summary:
+            cleaned_point = (
+                _clean_text(point)
+                .lstrip("-")
+                .strip()
+            )
+
+            marker = cleaned_point.lower()
+
+            if cleaned_point and marker not in seen:
+                seen.add(marker)
+                takeaways.append(cleaned_point)
+
+            if len(takeaways) >= max_items:
+                return takeaways
+
+    for objective in chapter.learning_objectives:
+        cleaned_objective = _clean_text(objective)
+        marker = cleaned_objective.lower()
+
+        if cleaned_objective and marker not in seen:
+            seen.add(marker)
+            takeaways.append(cleaned_objective)
+
+        if len(takeaways) >= max_items:
+            break
+
+    return takeaways
+
+
+def _has_activities(
+    chapter,
+) -> bool:
+    return any(
+        section.activities
+        for section in chapter.sections
+    )
+
+
+def _append_learning_objectives(
+    lines: list[str],
+    chapter,
+) -> None:
+    if not chapter.learning_objectives:
+        return
+
+    lines.append(
+        "\n## Learning Objectives\n"
+    )
+
+    for objective in chapter.learning_objectives:
+        lines.append(
+            f"- {objective}"
+        )
+
+
+def _append_simplified_chapter(
+    lines: list[str],
+    chapter,
+) -> None:
+    lines.append(
+        "\n## Simplified Chapter\n"
+    )
+
+    for section in chapter.sections:
+        rendered_section = render_section(
+            section,
+            heading_level=3,
+        )
+
+        lines.append(
+            rendered_section
+        )
+
+    if not _has_activities(chapter):
+        lines.append(
+            "\n"
+            + render_callout(
+                title="Try This",
+                label="[Activity/Project Box Placeholder]",
+                items=[
+                    (
+                        "Create one short activity that asks "
+                        "students to apply this chapter to "
+                        "their school, home, or community."
+                    )
+                ],
+            )
+        )
+
+
+def _append_chapter_at_a_glance(
+    lines: list[str],
+    chapter,
+) -> None:
+    takeaways = _collect_chapter_takeaways(
+        chapter
+    )
+
+    if not takeaways:
+        return
+
+    lines.append(
+        "\n## Chapter at a Glance\n"
+    )
+
+    for takeaway in takeaways:
+        lines.append(
+            f"- {takeaway}"
+        )
+
+
+def _append_ncert_questions(
+    lines: list[str],
+    ncert_questions: list[dict],
+) -> None:
+    lines.append(
+        "\n## NCERT Questions and Answers\n"
+    )
+
+    if not ncert_questions:
+        lines.append(
+            "No NCERT questions available."
+        )
+
+        return
+
+    for index, item in enumerate(
+        ncert_questions,
+        start=1,
+    ):
+
+        lines.append(
+            (
+                f"{index}. "
+                f"{_clean_text(item.get('question'))}"
+            )
+        )
+
+        _append_answer(
+            lines,
+            item.get("answer"),
+        )
+
+
+def _group_generated_questions(
+    generated_questions: list[dict],
+) -> dict[str, list[dict]]:
+    grouped_questions = {}
+
+    for question in generated_questions:
+        question_type = _clean_text(
+            question.get("type"),
+            "other",
+        )
+
+        grouped_questions.setdefault(
+            question_type,
+            [],
+        ).append(question)
+
+    return grouped_questions
+
+
+def _ordered_question_types(
+    grouped_questions: dict[str, list[dict]],
+) -> list[str]:
+    ordered_types = [
+        question_type
+        for question_type in QUESTION_TYPE_ORDER
+        if question_type in grouped_questions
+    ]
+
+    extra_types = sorted(
+        question_type
+        for question_type in grouped_questions
+        if question_type not in QUESTION_TYPE_ORDER
+    )
+
+    return (
+        ordered_types
+        + extra_types
+    )
+
+
+def _append_options(
+    lines: list[str],
+    options: list,
+) -> None:
+    for index, option in enumerate(options):
+        option_label = (
+            OPTION_LABELS[index]
+            if index < len(OPTION_LABELS)
+            else str(index + 1)
+        )
+
+        lines.append(
+            (
+                f"   - {option_label}. "
+                f"{_clean_text(option)}"
+            )
+        )
+
+
+def _append_generated_questions(
+    lines: list[str],
+    generated_questions: list[dict],
+) -> None:
+    lines.append(
+        "\n## Additional Practice Questions\n"
+    )
+
+    if not generated_questions:
+        lines.append(
+            "No generated questions available."
+        )
+
+        return
+
+    grouped_questions = _group_generated_questions(
+        generated_questions
+    )
+
+    for question_type in _ordered_question_types(
+        grouped_questions
+    ):
+        lines.append(
+            (
+                "\n### "
+                f"{QUESTION_TYPE_LABELS.get(question_type, question_type.replace('_', ' ').title())}\n"
+            )
+        )
+
+        for index, question in enumerate(
+            grouped_questions[question_type],
+            start=1,
+        ):
+
+            lines.append(
+                (
+                    f"{index}. "
+                    f"{_clean_text(question.get('question'))}"
+                )
+            )
+
+            if question.get("options"):
+                _append_options(
+                    lines,
+                    question["options"],
+                )
+
+            _append_answer(
+                lines,
+                question.get("answer"),
+            )
+
+
+def _append_glossary(
+    lines: list[str],
+    glossary: list[dict],
+) -> None:
+    lines.append(
+        "\n## Glossary\n"
+    )
+
+    if not glossary:
+        lines.append(
+            "No glossary available."
+        )
+
+        return
+
+    for item in glossary:
+        term = item.get(
+            "term",
+            "Unknown Term",
+        )
+
+        definition = item.get(
+            "definition",
+            "No definition available.",
+        )
+
+        lines.append(
+            f"- **{term}**: "
+            f"{definition}"
+        )
 
 
 def export_to_markdown(
@@ -57,132 +469,35 @@ def export_to_markdown(
         f"**Grade:** {chapter.grade}\n"
     )
 
-    # Learning Objectives
-    if chapter.learning_objectives:
-
-        lines.append(
-            "\n## Learning Objectives\n"
-        )
-
-        for objective in (
-            chapter.learning_objectives
-        ):
-            lines.append(
-                f"- {objective}"
-            )
-
-    # Main Content
-    lines.append(
-        "\n## Simplified Chapter\n"
+    _append_learning_objectives(
+        lines,
+        chapter,
     )
 
-    for section in chapter.sections:
-
-        rendered_section = render_section(
-            section
-        )
-
-        lines.append(
-            rendered_section
-        )
-
-    # Glossary
-    lines.append(
-        "\n## Glossary\n"
+    _append_simplified_chapter(
+        lines,
+        chapter,
     )
 
-    if glossary:
-
-        for item in glossary:
-
-            term = item.get(
-                "term",
-                "Unknown Term",
-            )
-
-            definition = item.get(
-                "definition",
-                "No definition available.",
-            )
-
-            lines.append(
-                f"- **{term}**: "
-                f"{definition}"
-            )
-
-    else:
-
-        lines.append(
-            "No glossary available."
-        )
-
-    # NCERT Questions
-    lines.append(
-        "\n## NCERT Questions\n"
+    _append_chapter_at_a_glance(
+        lines,
+        chapter,
     )
 
-    if ncert_questions:
-
-        for index, item in enumerate(
-            ncert_questions,
-            start=1,
-        ):
-
-            lines.append(
-                f"{index}. "
-                f"{item['question']}"
-            )
-
-            lines.append(
-                f"   Answer: "
-                f"{item['answer']}"
-            )
-
-    else:
-
-        lines.append(
-            "No NCERT questions available."
-        )
-
-    # Additional Practice Questions
-    lines.append(
-        "\n## Additional Practice Questions\n"
+    _append_ncert_questions(
+        lines,
+        ncert_questions,
     )
 
-    if generated_questions:
+    _append_generated_questions(
+        lines,
+        generated_questions,
+    )
 
-        for question in (
-            generated_questions
-        ):
-
-            lines.append(
-                f"\n### "
-                f"{question['type'].replace('_', ' ').title()}"
-            )
-
-            lines.append(
-                question["question"]
-            )
-
-            if question.get("options"):
-
-                for option in (
-                    question["options"]
-                ):
-                    lines.append(
-                        f"- {option}"
-                    )
-
-            lines.append(
-                f"Answer: "
-                f"{question['answer']}"
-            )
-
-    else:
-
-        lines.append(
-            "No generated questions available."
-        )
+    _append_glossary(
+        lines,
+        glossary,
+    )
 
     # Write markdown file
     output_file = Path(

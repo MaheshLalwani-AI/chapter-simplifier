@@ -136,13 +136,13 @@ def build_chapter_graph():
         "simplifier",
     )
 
-    builder.add_edge(
-        "simplifier",
-        "compression",
-    )
+    # builder.add_edge(
+    #     "simplifier",
+    #     "compression",
+    # )
 
     builder.add_edge(
-        "compression",
+        "simplifier",
         "visual_planner",
     )
 

@@ -25,19 +25,40 @@ def learning_objective_generator_node(
         )
 
         prompt = f"""
-You are an educational curriculum designer.
+You are an educational curriculum designer specialising in Class 6 NCERT content (ages 11–12).
 
-Generate 5 learning objectives
-for Class 6 students.
+Your task is to generate clear, specific learning objectives for the chapter provided below.
+These objectives describe exactly what a student will be able to do or understand after completing this chapter.
 
-The objectives should describe
-what students will understand
-after completing this chapter.
+OBJECTIVE WRITING RULES
+COUNT:
+- Write between 3 and 5 objectives
+- Use fewer objectives for short or narrow chapters
+- Use more objectives for chapters with multiple distinct concepts
+- Never pad with weak or repetitive objectives just to reach a number
 
-Use action-oriented educational language.
+LANGUAGE:
+- Begin every objective with a strong Bloom's Taxonomy action verb
+- Use verbs from this approved list only:
+  identify, describe, explain, compare, classify, give examples of,
+  distinguish between, summarise, apply, calculate, interpret, state
+- Never use vague verbs like: know, understand, learn, appreciate, be aware of
 
-Return ONLY plain text objectives,
-one per line.
+SCOPE:
+- Each objective must correspond to a concept actually present in the chapter content
+- Do not invent objectives for topics not covered in the chapter
+- Cover the chapter's key concepts, not minor details
+- Each objective must be distinct — no overlapping or repetitive objectives
+
+STUDENT LEVEL:
+- Language must be simple and direct, appropriate for Class 6
+- Objectives should feel achievable, not intimidating
+
+OUTPUT FORMAT
+- Return ONLY the objectives, one per line
+- No numbering, no bullet points, no labels, no preamble
+- No blank lines between objectives
+- No closing remarks or explanations
 
 Chapter:
 {combined_content}

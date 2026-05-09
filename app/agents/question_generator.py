@@ -44,6 +44,22 @@ QUESTION_TYPE_INSTRUCTIONS = {
 }
 
 
+BLOOM_GUIDELINES = """
+Bloom's Taxonomy Distribution:
+- Around 40% should test recall and understanding
+- Around 40% should test application of ideas
+- Around 20% should test reasoning, thinking, or analysis
+
+Avoid making all questions definition-based.
+Include a healthy mix of:
+- factual recall
+- real-life application
+- reasoning
+- comparison
+- cause/effect
+"""
+
+
 def generate_mcqs(
     content: str,
 ):
@@ -52,13 +68,17 @@ def generate_mcqs(
     """
 
     prompt = f"""
-Generate 3 MCQs for Class 6 students.
+Generate 3 to 5 MCQs for Class 6 students.
 
 IMPORTANT:
 - exactly 4 options
 - concise
 - educational
 - avoid repeated questions
+- cover different parts of the chapter
+- include easy, medium, and slightly challenging questions
+
+{BLOOM_GUIDELINES}
 
 Text:
 {content}
@@ -111,8 +131,15 @@ def generate_simple_questions(
         question_type
     ]
 
+    readable_type = (
+        question_type.replace(
+            "_",
+            " ",
+        )
+    )
+
     prompt = f"""
-Generate 3 {question_type} questions
+Generate 3 to 5 {readable_type} questions
 for Class 6 students.
 
 IMPORTANT:
@@ -120,8 +147,13 @@ IMPORTANT:
 - educational
 - no explanations
 - avoid repeated questions
+- cover different parts of the chapter
+- include a mix of easy, medium, and reasoning-based questions
 - return valid structured output
+
 {type_instruction}
+
+{BLOOM_GUIDELINES}
 
 Text:
 {content}
@@ -159,10 +191,13 @@ def question_generator_node(
     state: ChapterSimplifierState,
 ) -> ChapterSimplifierState:
     """
-    Hybrid assessment generation.
+    Hybrid assessment generation
+    using full chapter context.
     """
 
-    chapter = state["chapter"]
+    content = state[
+        "simplified_content"
+    ]
 
     generated_questions = []
 
@@ -173,83 +208,77 @@ def question_generator_node(
 
     try:
 
-        for section in (
-            chapter.sections
-        ):
+        # MCQs
+        try:
 
-            content = section.content
-
-            # MCQs
-            try:
-
-                generated_questions.extend(
-                    generate_mcqs(
-                        content
-                    )
+            generated_questions.extend(
+                generate_mcqs(
+                    content
                 )
+            )
 
-            except Exception as error:
+        except Exception as error:
 
-                errors.append(
-                    f"MCQ generation failed: {error}"
+            errors.append(
+                f"MCQ generation failed: {error}"
+            )
+
+        # True / False
+        try:
+
+            generated_questions.extend(
+                generate_simple_questions(
+                    content,
+                    "true_false",
                 )
+            )
 
-            # True / False
-            try:
+        except Exception as error:
 
-                generated_questions.extend(
-                    generate_simple_questions(
-                        content,
-                        "true_false",
-                    )
+            errors.append(
+                (
+                    "True/False generation "
+                    f"failed: {error}"
                 )
+            )
 
-            except Exception as error:
+        # Fill in the blanks
+        try:
 
-                errors.append(
-                    (
-                        "True/False generation "
-                        f"failed: {error}"
-                    )
+            generated_questions.extend(
+                generate_simple_questions(
+                    content,
+                    "fill_blank",
                 )
+            )
 
-            # Fill in the blanks
-            try:
+        except Exception as error:
 
-                generated_questions.extend(
-                    generate_simple_questions(
-                        content,
-                        "fill_blank",
-                    )
+            errors.append(
+                (
+                    "Fill blank generation "
+                    f"failed: {error}"
                 )
+            )
 
-            except Exception as error:
+        # Short Answers
+        try:
 
-                errors.append(
-                    (
-                        "Fill blank generation "
-                        f"failed: {error}"
-                    )
+            generated_questions.extend(
+                generate_simple_questions(
+                    content,
+                    "short_answer",
                 )
+            )
 
-            # Short Answers
-            try:
+        except Exception as error:
 
-                generated_questions.extend(
-                    generate_simple_questions(
-                        content,
-                        "short_answer",
-                    )
+            errors.append(
+                (
+                    "Short answer generation "
+                    f"failed: {error}"
                 )
-
-            except Exception as error:
-
-                errors.append(
-                    (
-                        "Short answer generation "
-                        f"failed: {error}"
-                    )
-                )
+            )
 
         generated_questions = (
             deduplicate_list(

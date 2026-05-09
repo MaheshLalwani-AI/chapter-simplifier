@@ -1,9 +1,19 @@
-from app.graphs.state import ChapterSimplifierState
-from app.models.chapter import Chapter, Section
+from app.graphs.state import (
+    ChapterSimplifierState,
+)
+
+from app.models.chapter import (
+    Chapter,
+    Section,
+)
+
 from app.models.structure_output import (
     StructureAnalyzerOutput,
 )
-from app.services.llm_client import LLMClient
+
+from app.services.llm_client import (
+    LLMClient,
+)
 
 
 llm = LLMClient()
@@ -27,23 +37,48 @@ Extract:
 - grade
 - sections
 
+For each section, identify:
+- heading
+- content
+- section_type
+
+Possible section_type values:
+- content
+- exercise
+- activity
+- review
+- summary
+
+Guidelines:
+- Main teaching explanations should be marked as "content"
+- End-of-chapter questions should be marked as "exercise"
+- Reflection prompts or projects should be marked as "activity"
+- Recap/revision portions should be marked as "summary"
+- Test-yourself or review blocks should be marked as "review"
+
 Chapter Text:
 ----------------
 {raw_text}
 """
 
     try:
-        structured_output = llm.generate_structured(
-            prompt=prompt,
-            response_model=StructureAnalyzerOutput,
+
+        structured_output = (
+            llm.generate_structured(
+                prompt=prompt,
+                response_model=StructureAnalyzerOutput,
+            )
         )
 
         sections = [
+
             Section(
                 heading=section.heading,
                 content=section.content,
                 concepts=[],
+                section_type=section.section_type,
             )
+
             for section in structured_output.sections
         ]
 
@@ -61,6 +96,7 @@ Chapter Text:
         )
 
     except Exception as error:
+
         state["errors"] = [str(error)]
 
         state["current_step"] = (

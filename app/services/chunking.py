@@ -6,7 +6,7 @@ from langchain_text_splitters import (
 def chunk_text(
     text: str,
     chunk_size: int = 2000,
-    chunk_overlap: int = 200,
+    chunk_overlap: int = 50,
 ) -> list[str]:
     """
     Split long educational text into manageable chunks.

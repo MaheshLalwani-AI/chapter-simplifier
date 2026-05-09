@@ -4,6 +4,10 @@ from app.graphs.state import (
     ChapterSimplifierState,
 )
 
+from app.services.text_cleaner import (
+    clean_extracted_text,
+)
+
 
 def ncert_question_extractor_node(
     state: ChapterSimplifierState,
@@ -12,7 +16,9 @@ def ncert_question_extractor_node(
     Extracts original NCERT questions.
     """
 
-    raw_text = state["raw_text"]
+    raw_text = clean_extracted_text(
+    state["raw_text"]
+)
 
     try:
         extracted_questions = []

@@ -52,6 +52,8 @@ class Section(BaseModel):
         ...,
         description="Section heading.",
     )
+    
+    section_type: str = "content"
 
     content: str = Field(
         ...,

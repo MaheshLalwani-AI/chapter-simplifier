@@ -1,9 +1,18 @@
-from typing import List
+from typing import (
+    List,
+    Literal,
+)
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    Field,
+)
 
 
-class SectionOutput(BaseModel):
+class SectionOutput(
+    BaseModel
+):
+
     heading: str = Field(
         ...,
         description="Section heading",
@@ -14,8 +23,24 @@ class SectionOutput(BaseModel):
         description="Section content",
     )
 
+    section_type: Literal[
+        "content",
+        "exercise",
+        "activity",
+        "review",
+        "summary",
+    ] = Field(
+        ...,
+        description=(
+            "Type of section"
+        ),
+    )
 
-class StructureAnalyzerOutput(BaseModel):
+
+class StructureAnalyzerOutput(
+    BaseModel
+):
+
     title: str = Field(
         ...,
         description="Chapter title",
@@ -31,7 +56,11 @@ class StructureAnalyzerOutput(BaseModel):
         description="School grade",
     )
 
-    sections: List[SectionOutput] = Field(
+    sections: List[
+        SectionOutput
+    ] = Field(
         default_factory=list,
-        description="Extracted sections",
+        description=(
+            "Extracted sections"
+        ),
     )

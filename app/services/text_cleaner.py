@@ -1,6 +1,78 @@
 import re
 
 
+NOISE_PATTERNS = [
+
+    # NCERT decorative labels
+    r"\bNoodles\b",
+    r"Notes\s+and\s+Doodles",
+
+    # Figure/page references
+    r"See Fig\..*",
+    r"See page\s*\d+",
+    r"refer above",
+    r"see table below",
+
+    # OCR instructional leftovers
+    r"look at the image",
+    r"observe the picture",
+    r"see the illustration",
+
+    # Reprint markers
+    r"Reprint\s+\d{4}-\d{2}",
+
+    # Footer/header junk
+    r"Downloaded from.*",
+    r"Copyright.*NCERT.*",
+
+    # Broken OCR footer junk
+    r"\*‘’\s*is\s*our\s*abbreviation\s*for\s*‘’!",
+]
+
+
+def remove_running_headers(
+    text: str,
+) -> str:
+    """
+    Remove repeated running headers
+    commonly introduced during PDF extraction.
+    """
+
+    lines = text.splitlines()
+
+    cleaned_lines = []
+
+    repeated_lines = {}
+
+    # Count repeated lines
+    for line in lines:
+
+        normalized = line.strip()
+
+        if len(normalized) < 3:
+            continue
+
+        repeated_lines[normalized] = (
+            repeated_lines.get(normalized, 0)
+            + 1
+        )
+
+    for line in lines:
+
+        normalized = line.strip()
+
+        # Remove lines repeated many times
+        if repeated_lines.get(normalized, 0) >= 3:
+
+            # Avoid deleting small legitimate lines
+            if len(normalized.split()) <= 8:
+                continue
+
+        cleaned_lines.append(line)
+
+    return "\n".join(cleaned_lines)
+
+
 def clean_extracted_text(
     raw_text: str,
 ) -> str:
@@ -8,21 +80,27 @@ def clean_extracted_text(
     Clean noisy textbook extraction text.
 
     Removes:
-    - repeated reprint markers
-    - excessive whitespace
-    - isolated page numbers
+    - OCR artifacts
     - repeated headers
+    - page/footer junk
+    - isolated page numbers
+    - excessive whitespace
     """
 
     text = raw_text
 
-    # Remove common NCERT reprint markers
-    text = re.sub(
-        r"Reprint\s+\d{4}-\d{2}",
-        "",
-        text,
-        flags=re.IGNORECASE,
-    )
+    # Remove OCR / textbook artifacts
+    for pattern in NOISE_PATTERNS:
+
+        text = re.sub(
+            pattern,
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
+
+    # Remove repeated running headers
+    text = remove_running_headers(text)
 
     # Remove isolated page numbers
     text = re.sub(
@@ -46,7 +124,7 @@ def clean_extracted_text(
         text,
     )
 
-    # Collapse repeated spaces
+    # Collapse repeated spaces/tabs
     text = re.sub(
         r"[ \t]{2,}",
         " ",

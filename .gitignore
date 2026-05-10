@@ -1,4 +1,29 @@
-# Python-generated files
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Cache
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Windows zone identifier files
+*:Zone.Identifier
+
+# Generated exports
+exports/
+
+# Sample PDFs
+data/sample_chapters/*.pdf
+
+# VS Code
+.vscode/# Python-generated files
 __pycache__/
 *.py[oc]
 build/

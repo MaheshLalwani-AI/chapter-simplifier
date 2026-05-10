@@ -22,7 +22,7 @@ def main():
 
     pdf_path = (
         "data/sample_chapters/"
-        "ncert_chapter_2.pdf"
+        "Social_Science_Chapter_10.pdf"
     )
 
     raw_text = extract_text_from_pdf(

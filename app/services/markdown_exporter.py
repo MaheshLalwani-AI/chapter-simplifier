@@ -123,7 +123,6 @@ def _append_answer(
 
             lines.append(">")
 
-
     lines.append("")
 
 
@@ -132,7 +131,6 @@ def _append_page_break(
 ) -> None:
 
     lines.append("")
-    lines.append("---")
     lines.append("")
 
 
@@ -148,23 +146,23 @@ def _append_cover_page(
     lines.append("")
 
     lines.append(
-        "> ### Simplified Learning Edition"
+        "## Simplified Learning Edition"
     )
 
-    lines.append(">")
+    lines.append("")
 
     lines.append(
-        f"> **Subject:** {chapter.subject}"
+        f"**Subject:** {chapter.subject}"
     )
 
     lines.append(
-        f"> **Grade:** {chapter.grade}"
+        f"**Grade:** {chapter.grade}"
     )
 
-    lines.append(">")
+    lines.append("")
 
     lines.append(
-        "> Created for easier reading and revision."
+        "Created for easier reading and revision."
     )
 
     lines.append("")
@@ -183,7 +181,7 @@ def _append_learning_objectives(
     _append_page_break(lines)
 
     lines.append(
-        "## Learning Objectives"
+        "## What You Will Learn"
     )
 
     lines.append("")
@@ -235,6 +233,7 @@ def _append_simplified_chapter(
             rendered_section
         )
 
+        lines.append("")
         lines.append("")
 
 
@@ -329,7 +328,7 @@ def _append_chapter_at_a_glance(
     _append_page_break(lines)
 
     lines.append(
-        "## Chapter at a Glance"
+        "## Quick Recap"
     )
 
     lines.append("")
@@ -477,7 +476,7 @@ def _append_generated_questions(
     _append_page_break(lines)
 
     lines.append(
-        "## Additional Practice Questions"
+        "## Practice Time"
     )
 
     lines.append("")
@@ -504,7 +503,7 @@ def _append_generated_questions(
 
         lines.append(
             (
-                "## "
+                "### "
                 f"{QUESTION_TYPE_LABELS.get(question_type, question_type.replace('_', ' ').title())}"
             )
         )
@@ -520,7 +519,7 @@ def _append_generated_questions(
 
             lines.append(
                 (
-                    f"### {index}. "
+                    f"{index}. "
                     f"{_clean_text(question.get('question'))}"
                 )
             )

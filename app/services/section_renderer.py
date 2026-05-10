@@ -30,6 +30,19 @@ MODEL_PREAMBLE_RE = re.compile(
     re.IGNORECASE,
 )
 
+SEMANTIC_SPLIT_PATTERNS = [
+    r"\bFor example\b",
+    r"\bHowever\b",
+    r"\bBut\b",
+    r"\bImagine\b",
+    r"\bSuppose\b",
+    r"\bIn contrast\b",
+    r"\bAs a result\b",
+    r"\bThis means\b",
+    r"\bIn India\b",
+    r"\bLet us\b",
+]
+
 
 def _clean_text(
     value,
@@ -126,11 +139,9 @@ def _render_visual_placeholder(
     lines = []
 
     lines.append("> ---")
-
     lines.append(
         f"> **[Visual Placeholder: {title}]**"
     )
-
     lines.append(
         f"> Type: {visual_type}"
     )
@@ -138,7 +149,6 @@ def _render_visual_placeholder(
     if description:
 
         lines.append(">")
-
         lines.append(
             f"> {description}"
         )
@@ -146,10 +156,7 @@ def _render_visual_placeholder(
     if items:
 
         lines.append(">")
-
-        lines.append(
-            "> Should show:"
-        )
+        lines.append("> Should show:")
 
         for item in items:
 
@@ -228,14 +235,75 @@ def _remove_model_artifacts(
         ):
             continue
 
-        if stripped_line == "---":
-            continue
-
         cleaned_lines.append(line)
 
     return "\n".join(
         cleaned_lines
     ).strip()
+
+
+def _split_into_learning_paragraphs(
+    content: str,
+) -> str:
+
+    paragraphs = []
+
+    raw_paragraphs = re.split(
+        r"\n\s*\n",
+        content,
+    )
+
+    for paragraph in raw_paragraphs:
+
+        paragraph = paragraph.strip()
+
+        if not paragraph:
+            continue
+
+        if paragraph.startswith(">"):
+            paragraphs.append(paragraph)
+            continue
+
+        sentences = re.split(
+            r"(?<=[.!?])\s+",
+            paragraph,
+        )
+
+        current = []
+
+        for sentence in sentences:
+
+            sentence = sentence.strip()
+
+            if not sentence:
+                continue
+
+            should_split = any(
+                re.search(
+                    pattern,
+                    sentence,
+                    re.IGNORECASE,
+                )
+                for pattern in SEMANTIC_SPLIT_PATTERNS
+            )
+
+            if (
+                should_split
+                and current
+            ):
+                paragraphs.append(
+                    " ".join(current).strip()
+                )
+                current = []
+
+            current.append(sentence)
+
+        if current:
+            paragraphs.append(
+                " ".join(current).strip()
+            )
+
+    return "\n\n".join(paragraphs)
 
 
 def _prepare_section_content(
@@ -260,6 +328,10 @@ def _prepare_section_content(
     content = _normalize_content_headings(
         content,
         minimum_level=minimum_heading_level,
+    )
+
+    content = _split_into_learning_paragraphs(
+        content
     )
 
     return content.strip()
@@ -321,7 +393,6 @@ def _render_callout(
     if label:
 
         lines.append(">")
-
         lines.append(
             f"> {label}"
         )
@@ -418,7 +489,6 @@ def render_section(
 
     lines = []
 
-    # Heading
     lines.append(
         (
             f"{_heading_prefix(heading_level)} "
@@ -428,7 +498,6 @@ def render_section(
 
     lines.append("")
 
-    # Main content
     content = _prepare_section_content(
         section.content,
         minimum_heading_level=heading_level + 1,
@@ -437,21 +506,18 @@ def render_section(
     if content:
 
         lines.append(content)
-
         lines.append("")
 
-    # Visuals
     for visual_placeholder in _render_section_visuals(
         section
     ):
 
+        lines.append("")
         lines.append(
             visual_placeholder
         )
-
         lines.append("")
 
-    # Think and Reflect
     checkpoint_items = (
         section.check_your_progress
         or [
@@ -461,44 +527,45 @@ def render_section(
         ]
     )
 
-    checkpoint = _render_callout(
-        title="Think and Reflect",
-        items=checkpoint_items,
-        limit=1,
-    )
+    if len(checkpoint_items) > 0:
 
-    if checkpoint:
+        checkpoint = _render_callout(
+            title="Think and Reflect",
+            items=checkpoint_items,
+            limit=1,
+        )
 
-        lines.append(checkpoint)
+        if checkpoint:
 
-        lines.append("")
+            lines.append(checkpoint)
+            lines.append("")
 
-    # Activity
-    activity = _render_callout(
-        title="Try This",
-        items=section.activities,
-        label="[Activity/Project Box Placeholder]",
-        limit=1,
-    )
+    if section.activities:
 
-    if activity:
+        activity = _render_callout(
+            title="Try This",
+            items=section.activities,
+            label="[Activity/Project Box Placeholder]",
+            limit=1,
+        )
 
-        lines.append(activity)
+        if activity:
 
-        lines.append("")
+            lines.append(activity)
+            lines.append("")
 
-    # Do You Know
-    fact_box = _render_callout(
-        title="Do You Know?",
-        items=section.do_you_know,
-        limit=1,
-    )
+    if section.do_you_know:
 
-    if fact_box:
+        fact_box = _render_callout(
+            title="Do You Know?",
+            items=section.do_you_know,
+            limit=1,
+        )
 
-        lines.append(fact_box)
+        if fact_box:
 
-        lines.append("")
+            lines.append(fact_box)
+            lines.append("")
 
     return "\n".join(lines).strip()
 
